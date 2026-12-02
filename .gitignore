@@ -37,6 +37,7 @@ __pycache__/
 **/.pnp.js
 **/coverage/
 frontend/build/
+frontend/build-pilot/
 frontend/.env.local
 frontend/.env.development.local
 frontend/.env.test.local

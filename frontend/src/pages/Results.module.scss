@@ -1,0 +1,63 @@
+.form {
+    display: grid;
+    gap: 0.85rem;
+}
+
+.email {
+    display: grid;
+    gap: 0.35rem;
+    font-weight: 650;
+
+    input {
+        width: 100%;
+        min-height: 2.75rem;
+        padding: 0.6rem 0.75rem;
+        border: 1px solid var(--vp-line);
+        border-radius: 0.65rem;
+        background: white;
+        color: var(--vp-ink);
+        font: inherit;
+        font-size: 1rem;
+        font-weight: 400;
+    }
+}
+
+.families {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 0.45rem;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+
+    legend {
+        padding: 0;
+        margin-bottom: 0.45rem;
+        font-weight: 650;
+    }
+
+    label {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        min-height: 2.75rem;
+        padding: 0.5rem 0.7rem;
+        border: 1px solid var(--vp-line);
+        border-radius: 0.65rem;
+        background: var(--vp-cream);
+        cursor: pointer;
+    }
+
+    input {
+        flex: none;
+        width: 1.1rem;
+        height: 1.1rem;
+        margin: 0;
+        accent-color: var(--vp-green);
+    }
+}
+
+.submit {
+    height: 3rem;
+}

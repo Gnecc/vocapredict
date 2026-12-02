@@ -7,8 +7,10 @@ import {
 } from "@ionic/react";
 import { loadResponses, clearResponses } from "../storage";
 import { RIASEC_AREAS, RIASEC_QUESTIONS } from "../questions/riasec";
+import styles from "./Results.module.scss";
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:8080";
+const IS_PILOT = process.env.REACT_APP_PILOT === "1";
 const PREDICT_URL = `${API_BASE_URL.replace(/\/$/, "")}/predict`;
 
 function toCSV(rows) {
@@ -49,10 +51,28 @@ export default function Results() {
     const router = useIonRouter();
     const [responses, setResponses] = useState(loadResponses);
     const [sending, setSending] = useState(false);
+    const [participantEmail, setParticipantEmail] = useState("");
+    const [priorFamily, setPriorFamily] = useState("");
+    const [pilotFamilies, setPilotFamilies] = useState(null);
     const [toast, setToast] = useState({ open: false, msg: "" });
 
     useEffect(() => { setResponses(loadResponses()); }, []);
     useIonViewWillEnter(() => { setResponses(loadResponses()); });
+
+    useEffect(() => {
+        if (!IS_PILOT) return;
+        const abort = new AbortController();
+        fetch("/pilot/families", { signal: abort.signal })
+            .then(response => {
+                if (!response.ok) throw new Error("No se pudieron cargar las familias.");
+                return response.json();
+            })
+            .then(setPilotFamilies)
+            .catch(error => {
+                if (error.name !== "AbortError") setPilotFamilies([]);
+            });
+        return () => abort.abort();
+    }, []);
 
     const byId = useMemo(() => indexedAnswers(responses), [responses]);
     const aggregates = useMemo(() => aggregateByCategory(byId), [byId]);
@@ -61,6 +81,8 @@ export default function Results() {
     const handleClear = () => {
         clearResponses();
         setResponses([]);
+        setParticipantEmail("");
+        setPriorFamily("");
     };
 
     const handleExportCSV = () => {
@@ -89,7 +111,12 @@ export default function Results() {
                 answers: RIASEC_QUESTIONS.map(question => byId.get(question.id)),
             };
 
-            const res = await fetch(PREDICT_URL, {
+            if (IS_PILOT) {
+                payload.participant_email = participantEmail.trim();
+                payload.prior_family = priorFamily;
+            }
+
+            const res = await fetch(IS_PILOT ? "/pilot/submit" : PREDICT_URL, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload),
@@ -97,10 +124,12 @@ export default function Results() {
 
             const data = await res.json().catch(() => ({}));
             if (!res.ok || !Array.isArray(data.recommendations) || !data.recommendations.length) {
-                throw new Error(data.detail || "El servicio no devolvió carreras sugeridas.");
+                throw new Error(typeof data.detail === "string"
+                    ? data.detail : "El servicio no devolvió carreras sugeridas.");
             }
 
             localStorage.setItem("last_prediction_riasec_v1", JSON.stringify(data));
+            setParticipantEmail("");
             router.push("/prediction");
 
         } catch (err) {
@@ -146,7 +175,7 @@ export default function Results() {
                 <IonList className="vp-card-grid">
                     {aggregates.map((row) => (
                         <IonItem key={row.category} lines="full" className="ion-text-wrap">
-                            <IonLabel>
+                            <IonLabel className={IS_PILOT ? "ion-text-wrap" : undefined}>
                                 <h2 style={{marginBottom: 6}}>
                                     {AREA_LABELS[row.category]} ({row.category}){" "}
                                     <IonBadge color="primary" style={{verticalAlign: "middle"}}>
@@ -174,7 +203,46 @@ export default function Results() {
                     </IonCard>
                 )}
 
-                <div className="vp-actions">
+                {IS_PILOT && complete && (
+                    <IonCard>
+                        <IonCardHeader>
+                            <IonCardTitle>Antes de ver tus sugerencias</IonCardTitle>
+                        </IonCardHeader>
+                        <IonCardContent>
+                            <form className={styles.form} onSubmit={event => {
+                                event.preventDefault();
+                                handleAnalyze();
+                            }}>
+                                <label className={styles.email}>
+                                    Correo electrónico
+                                    <input name="email" type="email" autoComplete="email" autoCapitalize="none"
+                                        maxLength={254} required value={participantEmail}
+                                        onChange={event => setParticipantEmail(event.target.value)} />
+                                </label>
+                                <p>El correo sirve para identificar tu participación. En la computadora del piloto se guardan un identificador, tus respuestas y las sugerencias.</p>
+                                <fieldset className={styles.families} disabled={!pilotFamilies?.length || sending}>
+                                    <legend>¿Qué familia de carreras te interesa?</legend>
+                                    {pilotFamilies?.length > 0 && [...pilotFamilies, "Aún no lo sé"].map(family => (
+                                        <label key={family}>
+                                            <input type="radio" name="prior-family" value={family}
+                                                checked={priorFamily === family} required
+                                                onChange={() => setPriorFamily(family)} />
+                                            <span>{family}</span>
+                                        </label>
+                                    ))}
+                                    {pilotFamilies === null && <p>Cargando opciones…</p>}
+                                    {pilotFamilies?.length === 0 && <p>Recarga la página para volver a conectar con el servidor.</p>}
+                                </fieldset>
+                                <IonButton type="submit" expand="block" className={styles.submit}
+                                    disabled={sending || !pilotFamilies?.length}>
+                                    {sending ? "Procesando…" : "Guardar y ver sugerencias"}
+                                </IonButton>
+                            </form>
+                        </IonCardContent>
+                    </IonCard>
+                )}
+
+                {!IS_PILOT && <div className="vp-actions">
                     <IonButton
                         expand="block"
                         fill="solid"
@@ -183,12 +251,12 @@ export default function Results() {
                     >
                         {sending ? <IonSpinner name="dots"/> : 'Analizar datos'}
                     </IonButton>
-                </div>
+                </div>}
 
                 <div className="vp-actions">
-                    <IonButton expand="block" fill="outline" onClick={handleExportCSV} disabled={!responses.length}>
+                    {!IS_PILOT && <IonButton expand="block" fill="outline" onClick={handleExportCSV} disabled={!responses.length}>
                         Exportar respuestas CSV
-                    </IonButton>
+                    </IonButton>}
                     <IonButton expand="block" fill="clear" color="danger" onClick={handleClear} disabled={!responses.length}>
                         Borrar respuestas
                     </IonButton>

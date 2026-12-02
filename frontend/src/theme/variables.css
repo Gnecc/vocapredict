@@ -56,6 +56,12 @@ ion-app {
   background: var(--vp-cream);
 }
 
+.vp-pilot,
+.vp-pilot body,
+.vp-pilot ion-content::part(scroll) {
+  overscroll-behavior-y: none;
+}
+
 ion-col { padding: 5px; }
 
 .ontop { z-index: 9999; }
@@ -221,6 +227,10 @@ ion-alert, ion-modal {
   .vp-actions {
     grid-template-columns: 1fr;
     flex-direction: column;
+  }
+
+  .vp-pilot .vp-actions ion-button {
+    flex: 0 0 auto;
   }
 
   ion-card {

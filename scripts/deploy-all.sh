@@ -1,5 +1,7 @@
 #!/bin/sh
 set -eu
 
-flyctl deploy --config backend/fly.toml -a macso-patient-dream-1724 backend
-flyctl deploy --config frontend/fly.toml -a ionic-react-quiz-app frontend
+cd "$(dirname "$0")/.."
+
+flyctl deploy backend --config backend/fly.toml --remote-only
+flyctl deploy frontend --config frontend/fly.toml --remote-only

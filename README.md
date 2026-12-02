@@ -74,17 +74,20 @@ El monorepo mantiene dos apps Fly, una para cada runtime:
 - `backend/fly.toml`: FastAPI + Uvicorn.
 - `frontend/fly.toml`: build React + Nginx.
 
-Desde la raiz puedes desplegar cada app:
+El despliegue se inicia manualmente desde tu terminal. Si Fly.io te pide
+autenticarte, ejecuta `flyctl auth login`.
 
-```bash
-flyctl deploy backend --config backend/fly.toml
-flyctl deploy frontend --config frontend/fly.toml
-```
-
-O desplegar ambas con un solo comando local:
+Desde la raíz del proyecto, ejecuta:
 
 ```bash
 sh scripts/deploy-all.sh
 ```
 
-El workflow de GitHub Actions despliega backend y luego frontend en cada push a `main`.
+El script despliega primero el backend y luego el frontend. Fly.io construye
+las imágenes de forma remota, por lo que no hace falta iniciar Docker local.
+También puedes desplegar cada aplicación por separado:
+
+```bash
+flyctl deploy backend --config backend/fly.toml --remote-only
+flyctl deploy frontend --config frontend/fly.toml --remote-only
+```

@@ -43,6 +43,9 @@ const Home = () => {
 										Lee cada enunciado con calma y elige la opción que mejor represente qué tanto
 										te gustaría realizar la actividad.
 									</p>
+									{process.env.REACT_APP_STUDY === "1" && process.env.REACT_APP_PILOT !== "1" && (
+										<p>Al final te pediremos indicar qué familia te interesa y escribir un correo de seguimiento antes de ver tus sugerencias. El estudio guarda las respuestas y registra el correo aparte.</p>
+									)}
 									<ul>
 										<li>1. Me desagrada mucho</li>
 										<li>2. No me gusta</li>

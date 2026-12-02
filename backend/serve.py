@@ -1,20 +1,23 @@
 """RIASEC interest-based career suggestions API."""
 
 import os
+from contextlib import closing
 from pathlib import Path
 
 import joblib
 import numpy as np
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, StrictInt
+from pydantic import BaseModel, Field, StrictInt, UUID4
 
 if __package__:
     from .family_prediction import family_scores
     from .red_semantica.riasec_owl import NOMBRES, cargar_catalogo, inferir
+    from .submissions import EMAIL_FORMAT, UNKNOWN_FAMILY, connect, save_contact, save_submission
 else:
     from family_prediction import family_scores
     from red_semantica.riasec_owl import NOMBRES, cargar_catalogo, inferir
+    from submissions import EMAIL_FORMAT, UNKNOWN_FAMILY, connect, save_contact, save_submission
 
 MODEL_PATH = Path(__file__).resolve().parent / "riasec_model.joblib"
 artifact = joblib.load(MODEL_PATH)
@@ -110,3 +113,42 @@ def predict(data: Scores):
         "career_labels": career_labels,
         "model_basis": "Puntaje relativo basado en carreras declaradas por participantes de RIASEC; no es probabilidad calibrada ni mide satisfacción futura.",
     }
+
+
+class StudySubmission(Scores):
+    submission_id: UUID4
+    prior_family: str
+    followup_email: str = Field(max_length=254)
+
+
+study_path = os.getenv("VOCAPREDICT_STUDY_DIR")
+if study_path:
+    study_directory = Path(study_path)
+    study_families = [str(family) for family in family_artifact["families"]]
+
+    @app.get("/study/families")
+    def study_family_options():
+        return study_families
+
+    @app.post("/study/submit")
+    def submit_study(data: StudySubmission):
+        email = data.followup_email.strip()
+        if not EMAIL_FORMAT.fullmatch(email):
+            raise HTTPException(status_code=422, detail="Escribe un correo electrónico válido para el seguimiento.")
+        if data.prior_family not in [*study_families, UNKNOWN_FAMILY]:
+            raise HTTPException(status_code=422, detail="Elige una familia o indica que aún no lo sabes.")
+        if data.answers is None:
+            raise HTTPException(status_code=422, detail="Completa las 48 actividades antes de guardar.")
+        if os.getenv("FLY_APP_NAME") and not study_directory.is_mount():
+            raise HTTPException(status_code=503, detail="El guardado está temporalmente fuera de servicio. Vuelve a intentar.")
+
+        result = predict(data)
+        participant_id = str(data.submission_id)
+        with closing(connect(study_directory)) as db, db:
+            saved = save_submission(db, participant_id, os.getenv("FLY_IMAGE_REF", "local"),
+                                    data.prior_family, data.answers, result)
+            if saved is None:
+                raise HTTPException(status_code=409, detail="Este envío ya se registró con otras respuestas. Inicia un cuestionario nuevo.")
+            if not save_contact(db, participant_id, email):
+                raise HTTPException(status_code=409, detail="Ya se registró un correo de seguimiento para este envío.")
+        return saved

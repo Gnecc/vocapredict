@@ -12,6 +12,55 @@ Después podemos contactar a centros de bachillerato y acordar cómo realizar la
 
 Con esas pruebas podremos escribir qué funcionó, qué causó confusión y qué conviene mejorar. Todavía queda por definir con qué centros se hará el piloto, cuántos estudiantes participarán y cómo se recogerán sus comentarios.
 
+## Recolección con la URL pública
+
+El estudio usa las 48 actividades RIASEC. La pregunta 49 se muestra antes de
+las sugerencias y registra una familia de interés previa o «Aún no lo sé».
+Sirve para comparar las preferencias con las cuatro familias sugeridas.
+El modelo recibe solo las 48 actividades. El navegador genera un identificador
+aleatorio por cuestionario para que un reintento no cuente como otro envío.
+
+Para activar la recolección en Fly.io, el backend debe usar una sola máquina
+con el volumen de datos en `dfw`. Crea el volumen una sola vez y luego ejecuta
+el despliegue manual desde la raíz del proyecto.
+
+```bash
+flyctl volumes create vocapredict_study --app macso-patient-dream-1724 --region dfw --size 1
+sh scripts/deploy-all.sh
+```
+
+Después del despliegue, prueba un cuestionario completo antes de distribuir el
+enlace. La exportación se hace desde una terminal autenticada de quien coordina
+el piloto. Si la máquina está detenida por inactividad, la primera línea la
+despierta consultando las familias disponibles.
+
+```bash
+curl -fsS https://macso-patient-dream-1724.fly.dev/study/families >/dev/null
+umask 077
+mkdir -p backend/artifacts/estudio
+flyctl ssh console -q --app macso-patient-dream-1724 \
+  -C 'python /app/submissions.py /data' > backend/artifacts/estudio/respuestas.csv.tmp &&
+  mv backend/artifacts/estudio/respuestas.csv.tmp backend/artifacts/estudio/respuestas.csv
+```
+
+El CSV contiene el identificador, la fecha, la versión, las 48 respuestas, la
+familia previa y las cuatro sugeridas. La coincidencia con alguna de las
+sugeridas queda vacía si se eligió «Aún no lo sé». Esa coincidencia mide el
+acuerdo con el interés previo reportado, sin evaluar si una sugerencia fue
+útil para el estudiante.
+
+El correo de seguimiento es obligatorio para enviar el cuestionario en línea.
+La exportación de contactos usa el
+mismo identificador del cuestionario y se guarda en un CSV privado aparte
+del archivo de análisis. Después de despertar el backend y preparar la
+carpeta de exportación como arriba, ejecuta:
+
+```bash
+flyctl ssh console -q --app macso-patient-dream-1724 \
+  -C 'python /app/submissions.py /data --contacts' > backend/artifacts/estudio/contactos.csv.tmp &&
+  mv backend/artifacts/estudio/contactos.csv.tmp backend/artifacts/estudio/contactos.csv
+```
+
 ## Piloto Wi-Fi en macOS
 
 Antes de desconectar la Mac de internet, instala las dependencias desde la raíz del proyecto.

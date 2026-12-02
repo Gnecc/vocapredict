@@ -5,13 +5,14 @@ import {
     IonButton, IonCard, IonCardHeader, IonCardTitle,
     IonCardContent, IonProgressBar, useIonRouter, useIonViewWillEnter, IonToast, IonSpinner
 } from "@ionic/react";
-import { loadResponses, clearResponses } from "../storage";
+import { loadResponses, clearResponses, studySubmissionId } from "../storage";
 import { RIASEC_AREAS, RIASEC_QUESTIONS } from "../questions/riasec";
 import styles from "./Results.module.scss";
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:8080";
+const API_BASE_URL = (process.env.REACT_APP_API_URL || "http://localhost:8080").replace(/\/$/, "");
 const IS_PILOT = process.env.REACT_APP_PILOT === "1";
-const PREDICT_URL = `${API_BASE_URL.replace(/\/$/, "")}/predict`;
+const IS_STUDY = !IS_PILOT && process.env.REACT_APP_STUDY === "1";
+const RECORDS_URL = IS_PILOT ? "/pilot" : IS_STUDY ? `${API_BASE_URL}/study` : null;
 
 function toCSV(rows) {
     if (!rows.length) return "";
@@ -53,23 +54,23 @@ export default function Results() {
     const [sending, setSending] = useState(false);
     const [participantEmail, setParticipantEmail] = useState("");
     const [priorFamily, setPriorFamily] = useState("");
-    const [pilotFamilies, setPilotFamilies] = useState(null);
+    const [families, setFamilies] = useState(null);
     const [toast, setToast] = useState({ open: false, msg: "" });
 
     useEffect(() => { setResponses(loadResponses()); }, []);
     useIonViewWillEnter(() => { setResponses(loadResponses()); });
 
     useEffect(() => {
-        if (!IS_PILOT) return;
+        if (!RECORDS_URL) return;
         const abort = new AbortController();
-        fetch("/pilot/families", { signal: abort.signal })
+        fetch(`${RECORDS_URL}/families`, { signal: abort.signal })
             .then(response => {
                 if (!response.ok) throw new Error("No se pudieron cargar las familias.");
                 return response.json();
             })
-            .then(setPilotFamilies)
+            .then(setFamilies)
             .catch(error => {
-                if (error.name !== "AbortError") setPilotFamilies([]);
+                if (error.name !== "AbortError") setFamilies([]);
             });
         return () => abort.abort();
     }, []);
@@ -113,10 +114,14 @@ export default function Results() {
 
             if (IS_PILOT) {
                 payload.participant_email = participantEmail.trim();
-                payload.prior_family = priorFamily;
             }
+            if (IS_STUDY) {
+                payload.submission_id = studySubmissionId();
+                payload.followup_email = participantEmail.trim();
+            }
+            if (RECORDS_URL) payload.prior_family = priorFamily;
 
-            const res = await fetch(IS_PILOT ? "/pilot/submit" : PREDICT_URL, {
+            const res = await fetch(RECORDS_URL ? `${RECORDS_URL}/submit` : `${API_BASE_URL}/predict`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload),
@@ -203,7 +208,7 @@ export default function Results() {
                     </IonCard>
                 )}
 
-                {IS_PILOT && complete && (
+                {RECORDS_URL && complete && (
                     <IonCard>
                         <IonCardHeader>
                             <IonCardTitle>Antes de ver tus sugerencias</IonCardTitle>
@@ -213,16 +218,22 @@ export default function Results() {
                                 event.preventDefault();
                                 handleAnalyze();
                             }}>
-                                <label className={styles.email}>
-                                    Correo electrónico
-                                    <input name="email" type="email" autoComplete="email" autoCapitalize="none"
-                                        maxLength={254} required value={participantEmail}
-                                        onChange={event => setParticipantEmail(event.target.value)} />
-                                </label>
-                                <p>El correo sirve para identificar tu participación. En la computadora del piloto se guardan un identificador, tus respuestas y las sugerencias.</p>
-                                <fieldset className={styles.families} disabled={!pilotFamilies?.length || sending}>
-                                    <legend>¿Qué familia de carreras te interesa?</legend>
-                                    {pilotFamilies?.length > 0 && [...pilotFamilies, "Aún no lo sé"].map(family => (
+                                {IS_PILOT ? (
+                                    <>
+                                        <label className={styles.email}>
+                                            Correo electrónico
+                                            <input name="email" type="email" autoComplete="email" autoCapitalize="none"
+                                                maxLength={254} required value={participantEmail}
+                                                onChange={event => setParticipantEmail(event.target.value)} />
+                                        </label>
+                                        <p>El correo sirve para identificar tu participación. En la computadora del piloto se guardan un identificador, tus respuestas y las sugerencias.</p>
+                                    </>
+                                ) : (
+                                    <p>Al continuar, el estudio guardará tus respuestas y tus sugerencias con un identificador aleatorio.</p>
+                                )}
+                                <fieldset className={styles.families} disabled={!families?.length || sending}>
+                                    <legend>{IS_STUDY ? "49. ¿Qué familia de carreras te interesa más?" : "¿Qué familia de carreras te interesa?"}</legend>
+                                    {families?.length > 0 && [...families, "Aún no lo sé"].map(family => (
                                         <label key={family}>
                                             <input type="radio" name="prior-family" value={family}
                                                 checked={priorFamily === family} required
@@ -230,11 +241,23 @@ export default function Results() {
                                             <span>{family}</span>
                                         </label>
                                     ))}
-                                    {pilotFamilies === null && <p>Cargando opciones…</p>}
-                                    {pilotFamilies?.length === 0 && <p>Recarga la página para volver a conectar con el servidor.</p>}
+                                    {families === null && <p>Cargando opciones…</p>}
+                                    {families?.length === 0 && <p>Recarga la página para volver a conectar con el servidor.</p>}
                                 </fieldset>
+                                {IS_STUDY && (
+                                    <>
+                                        <label className={styles.email}>
+                                            Correo para seguimiento (obligatorio)
+                                            <input name="followup-email" type="email" autoComplete="email"
+                                                autoCapitalize="none" maxLength={254} required value={participantEmail}
+                                                aria-describedby="followup-email-help"
+                                                onChange={event => setParticipantEmail(event.target.value)} />
+                                        </label>
+                                        <p id="followup-email-help">El equipo del estudio usará este correo para contactarte más adelante y dar seguimiento a tu participación.</p>
+                                    </>
+                                )}
                                 <IonButton type="submit" expand="block" className={styles.submit}
-                                    disabled={sending || !pilotFamilies?.length}>
+                                    disabled={sending || !families?.length}>
                                     {sending ? "Procesando…" : "Guardar y ver sugerencias"}
                                 </IonButton>
                             </form>
@@ -242,7 +265,7 @@ export default function Results() {
                     </IonCard>
                 )}
 
-                {!IS_PILOT && <div className="vp-actions">
+                {!RECORDS_URL && <div className="vp-actions">
                     <IonButton
                         expand="block"
                         fill="solid"
@@ -254,7 +277,7 @@ export default function Results() {
                 </div>}
 
                 <div className="vp-actions">
-                    {!IS_PILOT && <IonButton expand="block" fill="outline" onClick={handleExportCSV} disabled={!responses.length}>
+                    {!RECORDS_URL && <IonButton expand="block" fill="outline" onClick={handleExportCSV} disabled={!responses.length}>
                         Exportar respuestas CSV
                     </IonButton>}
                     <IonButton expand="block" fill="clear" color="danger" onClick={handleClear} disabled={!responses.length}>

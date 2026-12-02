@@ -4,10 +4,6 @@ export const CompletedCard = ({ completionContainerRef }) => {
 
     const router = useIonRouter();
 
-    const playAgain = () => {
-        router.push("/");
-    }
-
     return (
         <IonGrid ref={ completionContainerRef }>
             <IonRow className="ion-text-center">
@@ -20,9 +16,6 @@ export const CompletedCard = ({ completionContainerRef }) => {
                         <IonCardContent>
                             <IonButton expand="block" onClick={() => router.push("/results")}>
                                 Ver resultados
-                            </IonButton>
-                            <IonButton expand="block" fill="outline" onClick={playAgain}>
-                                Volver al inicio
                             </IonButton>
                         </IonCardContent>
                     </IonCard>

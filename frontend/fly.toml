@@ -6,6 +6,7 @@ primary_region = 'iad'
 
   [build.args]
     REACT_APP_API_URL = 'https://macso-patient-dream-1724.fly.dev'
+    REACT_APP_STUDY = '1'
 
 [http_service]
   internal_port = 8080

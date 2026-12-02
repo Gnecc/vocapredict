@@ -1,15 +1,35 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from rdflib import Graph
 from rdflib.namespace import DCTERMS, RDF
 
-from riasec_owl import AREAS, VOC, cargar_catalogo, crear_grafo, inferir
+from riasec_owl import AREAS, VOC, cargar_catalogo, crear_grafo, inferir, inferir_perfil_csv
 
 
 class OntologiaRiasecTest(unittest.TestCase):
     def setUp(self):
         self.catalogo = cargar_catalogo()
         self.estudiante = VOC["estudiante/consulta"]
+
+    def test_consulta_csv_usa_origen_y_puntajes_riasec(self):
+        with TemporaryDirectory() as directory:
+            ruta = Path(directory) / "perfiles.csv"
+            ruta.write_text(
+                "source,source_row_id,instrument,riasec_eligible,riasec_R,riasec_I,riasec_A,riasec_S,riasec_E,riasec_C\n"
+                "vocapredict_augmented,7,Hereford,0,,,,,,\n"
+                "openpsychometrics_riasec,7,RIASEC,1,.6,.95,.3,.4,.5,.9\n"
+                "openpsychometrics_riasec,8,RIASEC,0,,,,,,\n",
+                encoding="utf-8",
+            )
+            grafo, resultados = inferir_perfil_csv(self.catalogo, "7", ruta)
+            _, manual = inferir(self.catalogo, [".6", ".95", ".3", ".4", ".5", ".9"])
+            self.assertEqual(resultados, manual)
+            self.assertEqual(grafo.value(self.estudiante, VOC.identificadorOrigen).toPython(), 7)
+            for perfil, error in (("8", "no es elegible"), ("9", "No existe"), ("0", "positivo")):
+                with self.subTest(perfil=perfil), self.assertRaisesRegex(ValueError, error):
+                    inferir_perfil_csv(self.catalogo, perfil, ruta)
 
     def test_catalogo_owl_y_revision_fes_aragon(self):
         grafo = crear_grafo(self.catalogo)

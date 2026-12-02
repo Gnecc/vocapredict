@@ -11,6 +11,7 @@ from menu import menu
 
 if __name__ == "__main__":
     G, alumnos, bloques, carreras, evaluaciones, relaciones = configurar_ontologia()
+    rdf_perfiles = None
     op = "0"
     while op != "10":
         menu()
@@ -22,7 +23,11 @@ if __name__ == "__main__":
                 imprimir_reporte_ontologia(alumnos, bloques, carreras, evaluaciones, relaciones)
 
             case "2":
-                print("*" * 150, "\nGRAFO COMPLETO\n")
+                from visualizacion_riasec import visualizar_catalogo_riasec
+
+                visualizar_catalogo_riasec()
+
+            case "15":
                 visualizar_grafo(G)
 
             case "3":
@@ -70,6 +75,38 @@ if __name__ == "__main__":
                     imprimir_inferencia(resultados, catalogo["fuente_referencias"])
                 except ValueError as error:
                     print(f"[!] {error}")
+
+            case "12":
+                from riasec_owl import cargar_catalogo, imprimir_inferencia, inferir_perfil_csv
+
+                perfil = input("Identificador de origen RIASEC (source_row_id): ").strip()
+                try:
+                    catalogo = cargar_catalogo()
+                    _, resultados = inferir_perfil_csv(catalogo, perfil)
+                    imprimir_inferencia(resultados, catalogo["fuente_referencias"])
+                except (OSError, ValueError) as error:
+                    print(f"[!] {error}")
+
+            case "13":
+                from inferencia import imprimir_afinidades
+                imprimir_afinidades(G)
+
+            case "14":
+                fila_texto = input("Número de fila del CSV (o 'c' para cancelar): ").strip()
+                if fila_texto.lower() == "c":
+                    continue
+                if not fila_texto.isdecimal() or int(fila_texto) < 1:
+                    print("[!] Ingresa un número de fila positivo.")
+                    continue
+                from poblar_ontologia import cargar_csv_como_rdf, imprimir_inferencia_perfil
+                try:
+                    if rdf_perfiles is None:
+                        print("Cargando perfiles del CSV y comprobando su procedencia...")
+                        rdf_perfiles, origenes = cargar_csv_como_rdf()
+                        print(f"Cargados {sum(origenes.values())} perfiles.")
+                    imprimir_inferencia_perfil(rdf_perfiles, int(fila_texto))
+                except (OSError, ValueError) as error:
+                    print(f"[!] No se pudo consultar el perfil: {error}")
 
             case "10":
                 print("Saliendo del sistema...")
